@@ -13,6 +13,11 @@ enum AccountStatus {
   DISABLED
 }
 
+enum AccountSecurityTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
 enum StaffRole {
   ADMINISTRATOR
   HEALTHCARE_PROVIDER
@@ -105,14 +110,17 @@ model Facility {
 }
 
 model Account {
-  id           String        @id @default(uuid()) @db.Uuid
-  email        String        @unique
-  passwordHash String
-  status       AccountStatus @default(ACTIVE)
-  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @db.Timestamptz(6)
+  id              String        @id @default(uuid()) @db.Uuid
+  email           String        @unique
+  emailVerifiedAt DateTime?     @db.Timestamptz(6)
+  passwordHash    String
+  status          AccountStatus @default(ACTIVE)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(6)
 
   patient                  PatientProfile?
+  securityTokens           AccountSecurityToken[]
+  sessions                 AccountSession[]
   staff                    StaffProfile?
   assignedStaffRoles       StaffRoleAssignment[]          @relation("StaffRoleAssigner")
   grantedStaffCapabilities StaffCapabilityGrant[]         @relation("CapabilityGrantor")
@@ -121,6 +129,38 @@ model Account {
   auditEvents              AuditEvent[]                   @relation("AuditActor")
 
   @@index([status])
+}
+
+model AccountSecurityToken {
+  id            String                      @id @default(uuid()) @db.Uuid
+  accountId     String                      @db.Uuid
+  purpose       AccountSecurityTokenPurpose
+  tokenHash     String                      @unique @db.Char(64)
+  emailSnapshot String
+  createdAt     DateTime                    @default(now()) @db.Timestamptz(6)
+  expiresAt     DateTime                    @db.Timestamptz(6)
+  consumedAt    DateTime?                   @db.Timestamptz(6)
+  revokedAt     DateTime?                   @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, purpose, consumedAt, revokedAt])
+  @@index([expiresAt])
+}
+
+model AccountSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  accountId  String    @db.Uuid
+  tokenHash  String    @unique @db.Char(64)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  lastUsedAt DateTime? @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, revokedAt, expiresAt])
+  @@index([expiresAt])
 }
 
 model PatientProfile {
