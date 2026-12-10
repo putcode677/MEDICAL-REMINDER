@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { Info, LayoutDashboard, Menu, X } from "lucide-react";
-import { Route, Routes } from "react-router-dom";
+import { Link, Route, Routes } from "react-router-dom";
+import AuthPage from "./pages/AuthPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
 
 function Brand() {
   return (
-    <a className="flex items-center gap-3" href="#overview" aria-label="M-Health home">
+    <Link className="flex items-center gap-3" to="/" aria-label="M-Health home">
       <span className="flex size-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-bold text-white shadow-sm shadow-blue-900/15">
         M
       </span>
       <span className="text-lg font-semibold tracking-tight text-slate-900">
         M-Health
       </span>
-    </a>
+    </Link>
   );
 }
 
@@ -23,22 +24,22 @@ function NavigationLinks({
 }) {
   return (
     <nav aria-label={label} className={className}>
-      <a
+      <Link
         className="flex items-center gap-3 rounded-xl bg-blue-50 px-3 py-2.5 text-sm font-semibold text-blue-700"
-        href="#overview"
+        to="/#overview"
         onClick={onNavigate}
       >
         <LayoutDashboard aria-hidden="true" size={18} />
         Overview
-      </a>
-      <a
+      </Link>
+      <Link
         className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-        href="#about"
+        to="/#about"
         onClick={onNavigate}
       >
         <Info aria-hidden="true" size={18} />
         About this starter
-      </a>
+      </Link>
     </nav>
   );
 }
@@ -93,6 +94,14 @@ function AppLayout() {
         <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10 lg:px-12 lg:py-12">
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route
+              path="/login"
+              element={<AuthPage mode="login" key="login" />}
+            />
+            <Route
+              path="/register"
+              element={<AuthPage mode="register" key="register" />}
+            />
           </Routes>
         </main>
       </div>

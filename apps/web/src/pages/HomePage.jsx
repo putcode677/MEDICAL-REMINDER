@@ -1,4 +1,5 @@
 import { ArrowUpRight, Compass, HeartPulse } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const highlights = [
   {
@@ -37,6 +38,20 @@ export default function HomePage() {
             <span aria-hidden="true" className="size-2 rounded-full bg-blue-500" />
             Frontend foundation
           </span>
+        </div>
+        <div className="mb-5 flex flex-wrap gap-3">
+          <Link
+            className="inline-flex min-h-11 items-center rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800"
+            to="/register"
+          >
+            Create an account
+          </Link>
+          <Link
+            className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+            to="/login"
+          >
+            Sign in
+          </Link>
         </div>
 
         <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-700 via-blue-800 to-indigo-950 px-6 py-8 text-white shadow-xl shadow-blue-950/10 sm:px-9 sm:py-10">
