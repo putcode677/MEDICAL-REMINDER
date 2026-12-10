@@ -1,0 +1,468 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+}
+
+enum StaffRole {
+  ADMINISTRATOR
+  HEALTHCARE_PROVIDER
+}
+
+enum StaffCapability {
+  APPROVE_VERIFICATION
+  APPROVE_IDENTITY_CHANGE
+  PRESCRIBE
+}
+
+enum ContactPointType {
+  EMAIL
+  PHONE
+}
+
+enum VerificationCaseStatus {
+  PENDING
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum VerificationDecisionOutcome {
+  NEEDS_INFORMATION
+  APPROVED
+  REJECTED
+}
+
+enum IdentityChangeStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum MedicationCatalogStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PrescriptionStatus {
+  ACTIVE
+  DISCONTINUED
+  COMPLETED
+  CANCELLED
+}
+
+enum DoseStatus {
+  UNCONFIRMED
+  TAKEN
+  MISSED
+  SKIPPED
+}
+
+enum DoseReportStatus {
+  TAKEN
+  MISSED
+  SKIPPED
+}
+
+enum NotificationChannel {
+  IN_APP
+  SMS
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  CANCELLED
+}
+
+enum DeliveryAttemptStatus {
+  SUCCEEDED
+  FAILED
+}
+
+model Facility {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  staff       StaffProfile[]
+  medications MedicationCatalogItem[]
+}
+
+model Account {
+  id           String        @id @default(uuid()) @db.Uuid
+  email        String        @unique
+  passwordHash String
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(6)
+
+  patient                  PatientProfile?
+  staff                    StaffProfile?
+  assignedStaffRoles       StaffRoleAssignment[]          @relation("StaffRoleAssigner")
+  grantedStaffCapabilities StaffCapabilityGrant[]         @relation("CapabilityGrantor")
+  requestedIdentityChanges PatientIdentityChangeRequest[] @relation("IdentityChangeRequester")
+  doseStatusEvents         DoseStatusEvent[]              @relation("DoseReporter")
+  auditEvents              AuditEvent[]                   @relation("AuditActor")
+
+  @@index([status])
+}
+
+model PatientProfile {
+  id         String   @id @default(uuid()) @db.Uuid
+  accountId  String   @unique @db.Uuid
+  timeZoneId String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  account                 Account                        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  contactPoints           PatientContactPoint[]
+  verificationCases       PatientVerificationCase[]
+  identityChangeRequests  PatientIdentityChangeRequest[]
+  prescriptions           Prescription[]
+  doseOccurrences         DoseOccurrence[]
+  doseStatusEvents        DoseStatusEvent[]
+  notificationPreferences NotificationPreference[]
+  reminderDeliveries      ReminderDelivery[]
+  auditEvents             AuditEvent[]                   @relation("AuditPatient")
+
+  @@index([createdAt])
+}
+
+model PatientContactPoint {
+  id              String           @id @default(uuid()) @db.Uuid
+  patientId       String           @db.Uuid
+  type            ContactPointType
+  value           String
+  normalizedValue String
+  isPrimary       Boolean          @default(false)
+  verifiedAt      DateTime?        @db.Timestamptz(6)
+  consentAt       DateTime?        @db.Timestamptz(6)
+  revokedAt       DateTime?        @db.Timestamptz(6)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(6)
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([patientId, type, normalizedValue])
+  @@index([patientId, type, isPrimary])
+}
+
+model StaffProfile {
+  id         String   @id @default(uuid()) @db.Uuid
+  accountId  String   @unique @db.Uuid
+  facilityId String   @db.Uuid
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  account                 Account                         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  facility                Facility                        @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  roleAssignments         StaffRoleAssignment[]           @relation("AssignedStaffRole")
+  capabilityGrants        StaffCapabilityGrant[]          @relation("CapabilityRecipient")
+  verificationDecisions   PatientVerificationDecision[]
+  identityChangeDecisions PatientIdentityChangeDecision[]
+  authoredRevisions       PrescriptionRevision[]
+  createdMedications      MedicationCatalogItem[]
+
+  @@unique([id, accountId])
+  @@index([facilityId, isActive])
+}
+
+model StaffRoleAssignment {
+  id                  String    @id @default(uuid()) @db.Uuid
+  staffId             String    @db.Uuid
+  role                StaffRole
+  assignedByAccountId String?   @db.Uuid
+  assignedAt          DateTime  @default(now()) @db.Timestamptz(6)
+  revokedAt           DateTime? @db.Timestamptz(6)
+
+  staff      StaffProfile @relation("AssignedStaffRole", fields: [staffId], references: [id], onDelete: Restrict)
+  assignedBy Account?     @relation("StaffRoleAssigner", fields: [assignedByAccountId], references: [id], onDelete: Restrict)
+
+  @@index([staffId, role, revokedAt])
+}
+
+model StaffCapabilityGrant {
+  id                 String          @id @default(uuid()) @db.Uuid
+  staffId            String          @db.Uuid
+  capability         StaffCapability
+  grantedByAccountId String?         @db.Uuid
+  grantedAt          DateTime        @default(now()) @db.Timestamptz(6)
+  expiresAt          DateTime?       @db.Timestamptz(6)
+  revokedAt          DateTime?       @db.Timestamptz(6)
+
+  staff     StaffProfile @relation("CapabilityRecipient", fields: [staffId], references: [id], onDelete: Restrict)
+  grantedBy Account?     @relation("CapabilityGrantor", fields: [grantedByAccountId], references: [id], onDelete: Restrict)
+
+  @@index([staffId, capability, revokedAt])
+}
+
+model PatientVerificationCase {
+  id          String                 @id @default(uuid()) @db.Uuid
+  patientId   String                 @db.Uuid
+  status      VerificationCaseStatus @default(PENDING)
+  submittedAt DateTime               @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime               @updatedAt @db.Timestamptz(6)
+
+  patient   PatientProfile                @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  decisions PatientVerificationDecision[]
+
+  @@index([patientId, status])
+  @@index([status, submittedAt])
+}
+
+model PatientVerificationDecision {
+  id                String                      @id @default(uuid()) @db.Uuid
+  caseId            String                      @db.Uuid
+  reviewerStaffId   String                      @db.Uuid
+  reviewerAccountId String                      @db.Uuid
+  outcome           VerificationDecisionOutcome
+  reasonCode        String?
+  decidedAt         DateTime                    @default(now()) @db.Timestamptz(6)
+
+  verificationCase PatientVerificationCase @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  reviewerStaff    StaffProfile            @relation(fields: [reviewerStaffId, reviewerAccountId], references: [id, accountId], onDelete: Restrict)
+
+  @@index([caseId, decidedAt])
+  @@index([reviewerStaffId, decidedAt])
+}
+
+model PatientIdentityChangeRequest {
+  id               String               @id @default(uuid()) @db.Uuid
+  patientId        String               @db.Uuid
+  requestedById    String               @db.Uuid
+  /// The identity field set is not defined yet; the API must validate this payload against an approved contract.
+  proposedIdentity Json                 @db.JsonB
+  status           IdentityChangeStatus @default(PENDING)
+  requestedAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime             @updatedAt @db.Timestamptz(6)
+
+  patient     PatientProfile                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  requestedBy Account                         @relation("IdentityChangeRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decisions   PatientIdentityChangeDecision[]
+
+  @@index([patientId, status])
+  @@index([status, requestedAt])
+}
+
+model PatientIdentityChangeDecision {
+  id                String   @id @default(uuid()) @db.Uuid
+  requestId         String   @db.Uuid
+  reviewerStaffId   String   @db.Uuid
+  reviewerAccountId String   @db.Uuid
+  approved          Boolean
+  reasonCode        String?
+  decidedAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  request       PatientIdentityChangeRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  reviewerStaff StaffProfile                 @relation(fields: [reviewerStaffId, reviewerAccountId], references: [id, accountId], onDelete: Restrict)
+
+  @@index([requestId, decidedAt])
+  @@index([reviewerStaffId, decidedAt])
+}
+
+model MedicationCatalogItem {
+  id               String                  @id @default(uuid()) @db.Uuid
+  facilityId       String                  @db.Uuid
+  displayName      String
+  catalogCode      String?
+  status           MedicationCatalogStatus @default(ACTIVE)
+  createdByStaffId String                  @db.Uuid
+  createdAt        DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(6)
+
+  facility  Facility               @relation(fields: [facilityId], references: [id], onDelete: Restrict)
+  createdBy StaffProfile           @relation(fields: [createdByStaffId], references: [id], onDelete: Restrict)
+  revisions PrescriptionRevision[]
+
+  @@unique([facilityId, catalogCode])
+  @@index([facilityId, status, displayName])
+}
+
+model Prescription {
+  id        String             @id @default(uuid()) @db.Uuid
+  patientId String             @db.Uuid
+  status    PrescriptionStatus @default(ACTIVE)
+  createdAt DateTime           @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime           @updatedAt @db.Timestamptz(6)
+
+  patient   PatientProfile         @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  revisions PrescriptionRevision[]
+
+  @@unique([id, patientId])
+  @@index([patientId, status])
+}
+
+model PrescriptionRevision {
+  id                      String    @id @default(uuid()) @db.Uuid
+  prescriptionId          String    @db.Uuid
+  patientId               String    @db.Uuid
+  revisionNumber          Int
+  medicationCatalogItemId String    @db.Uuid
+  authorizedByStaffId     String    @db.Uuid
+  doseAmount              Decimal
+  doseUnit                String
+  startsOn                DateTime  @db.Date
+  endsOn                  DateTime? @db.Date
+  recordedAt              DateTime  @default(now()) @db.Timestamptz(6)
+
+  prescription Prescription          @relation(fields: [prescriptionId, patientId], references: [id, patientId], onDelete: Restrict)
+  medication   MedicationCatalogItem @relation(fields: [medicationCatalogItemId], references: [id], onDelete: Restrict)
+  authorizedBy StaffProfile          @relation(fields: [authorizedByStaffId], references: [id], onDelete: Restrict)
+  schedule     PrescriptionSchedule?
+
+  @@unique([id, patientId])
+  @@unique([prescriptionId, revisionNumber])
+  @@index([patientId, startsOn])
+}
+
+model PrescriptionSchedule {
+  id                     String   @id @default(uuid()) @db.Uuid
+  prescriptionRevisionId String   @unique @db.Uuid
+  patientId              String   @db.Uuid
+  timeZoneId             String
+  /// Recurrence and daylight-saving rules remain undefined; do not generate occurrences until the API validates a defined format.
+  definition             Json     @db.JsonB
+  createdAt              DateTime @default(now()) @db.Timestamptz(6)
+
+  prescriptionRevision PrescriptionRevision @relation(fields: [prescriptionRevisionId, patientId], references: [id, patientId], onDelete: Restrict)
+  occurrences          DoseOccurrence[]
+
+  @@unique([prescriptionRevisionId, patientId])
+  @@unique([id, patientId])
+  @@index([patientId, timeZoneId])
+}
+
+model DoseOccurrence {
+  id                     String     @id @default(uuid()) @db.Uuid
+  prescriptionScheduleId String     @db.Uuid
+  patientId              String     @db.Uuid
+  occurrenceKey          String
+  scheduledAt            DateTime   @db.Timestamptz(6)
+  localDate              DateTime   @db.Date
+  localTime              DateTime   @db.Time(0)
+  timeZoneId             String
+  status                 DoseStatus @default(UNCONFIRMED)
+  createdAt              DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt              DateTime   @updatedAt @db.Timestamptz(6)
+
+  schedule     PrescriptionSchedule @relation(fields: [prescriptionScheduleId, patientId], references: [id, patientId], onDelete: Restrict)
+  patient      PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  statusEvents DoseStatusEvent[]
+  deliveries   ReminderDelivery[]
+
+  @@unique([id, patientId])
+  @@unique([prescriptionScheduleId, occurrenceKey])
+  @@index([patientId, scheduledAt, status])
+}
+
+model DoseStatusEvent {
+  id                  String           @id @default(uuid()) @db.Uuid
+  occurrenceId        String           @db.Uuid
+  patientId           String           @db.Uuid
+  reportedByAccountId String           @db.Uuid
+  status              DoseReportStatus
+  reportedAt          DateTime         @default(now()) @db.Timestamptz(6)
+  correctsEventId     String?          @db.Uuid
+
+  occurrence  DoseOccurrence    @relation(fields: [occurrenceId, patientId], references: [id, patientId], onDelete: Restrict)
+  patient     PatientProfile    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  reportedBy  Account           @relation("DoseReporter", fields: [reportedByAccountId], references: [id], onDelete: Restrict)
+  corrects    DoseStatusEvent?  @relation("DoseReportCorrection", fields: [correctsEventId, patientId], references: [id, patientId], onDelete: Restrict)
+  corrections DoseStatusEvent[] @relation("DoseReportCorrection")
+
+  @@unique([id, patientId])
+  @@index([occurrenceId, reportedAt])
+  @@index([patientId, reportedAt])
+}
+
+model NotificationPreference {
+  id        String              @id @default(uuid()) @db.Uuid
+  patientId String              @db.Uuid
+  channel   NotificationChannel
+  enabled   Boolean             @default(false)
+  consentAt DateTime?           @db.Timestamptz(6)
+  revokedAt DateTime?           @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @db.Timestamptz(6)
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@unique([patientId, channel])
+}
+
+model ReminderDelivery {
+  id                String              @id @default(uuid()) @db.Uuid
+  occurrenceId      String              @db.Uuid
+  patientId         String              @db.Uuid
+  channel           NotificationChannel
+  status            DeliveryStatus      @default(PENDING)
+  scheduledFor      DateTime            @db.Timestamptz(6)
+  idempotencyKey    String              @unique
+  providerMessageId String?
+  lastErrorCode     String?
+  sentAt            DateTime?           @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(6)
+
+  occurrence DoseOccurrence    @relation(fields: [occurrenceId, patientId], references: [id, patientId], onDelete: Restrict)
+  patient    PatientProfile    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  attempts   DeliveryAttempt[]
+
+  @@unique([occurrenceId, channel])
+  @@unique([id, patientId])
+  @@index([status, scheduledFor])
+  @@index([patientId, scheduledFor])
+}
+
+model DeliveryAttempt {
+  id                String                @id @default(uuid()) @db.Uuid
+  deliveryId        String                @db.Uuid
+  patientId         String                @db.Uuid
+  attemptNumber     Int
+  status            DeliveryAttemptStatus
+  startedAt         DateTime              @default(now()) @db.Timestamptz(6)
+  completedAt       DateTime?             @db.Timestamptz(6)
+  errorCode         String?
+  providerMessageId String?
+
+  delivery ReminderDelivery @relation(fields: [deliveryId, patientId], references: [id, patientId], onDelete: Restrict)
+
+  @@unique([deliveryId, attemptNumber])
+  @@index([patientId, startedAt])
+}
+
+model AuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  patientId  String?  @db.Uuid
+  action     String
+  targetType String
+  targetId   String?
+  occurredAt DateTime @default(now()) @db.Timestamptz(6)
+  requestId  String?
+  /// Store minimal non-sensitive metadata only; never include credentials, contact values, or medication details.
+  metadata   Json?    @db.JsonB
+
+  actor   Account?        @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  patient PatientProfile? @relation("AuditPatient", fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([actorId, occurredAt])
+  @@index([patientId, occurredAt])
+  @@index([targetType, targetId, occurredAt])
+}
